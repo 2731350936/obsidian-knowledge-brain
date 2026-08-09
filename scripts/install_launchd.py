@@ -38,6 +38,7 @@ def build_harvest_plist(cfg, scripts_dir=None):
         HARVEST_LABEL,
         [
             python_path(cfg),
+            "-B",
             str(scripts_dir / "session_harvester.py"),
             "--mode",
             "start",
@@ -68,6 +69,7 @@ def build_weekly_plist(cfg, scripts_dir=None):
         WEEKLY_LABEL,
         [
             python_path(cfg),
+            "-B",
             str(scripts_dir / "runner.py"),
         ],
         {
@@ -237,7 +239,17 @@ def _service_loaded(label, command_runner=None):
 
 def validate_program(payload, command_runner=None):
     arguments = list(payload["ProgramArguments"])
-    probe = arguments[:2] + ["--help"]
+    try:
+        script_index = next(
+            index
+            for index, argument in enumerate(arguments[1:], start=1)
+            if str(argument).endswith(".py")
+        )
+    except StopIteration as exc:
+        raise RuntimeError(
+            "launchd program validation requires a Python script"
+        ) from exc
+    probe = arguments[: script_index + 1] + ["--help"]
     result = _run(command_runner, probe)
     if result.returncode != 0:
         message = result.stderr.strip() or result.stdout.strip()

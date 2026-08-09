@@ -400,7 +400,7 @@ reject reparse points. Windows 10 1809 / Windows Server 2019 build 17763 is the
 minimum because safe replacement of an existing read-only target requires
 `FILE_RENAME_IGNORE_READONLY_ATTRIBUTE`.
 
-The apply journal is bounded to 4 MiB. The active-generation marker is the final
+The apply journal is bounded to 64 MiB. The active-generation marker is the final
 commit point. A failed apply restores the previous managed bytes; restart can
 also complete an interrupted journal. File-to-directory and directory-to-file
 transitions are supported, but an unmanaged local collision aborts and is

@@ -520,32 +520,65 @@ class BeaconSyncSnapshotTests(unittest.TestCase):
 
         self.assertFalse((self.published / "v1" / "current.json").exists())
 
-    def test_publisher_rejects_over_4mib_apply_operations_before_current(self):
+    def test_publisher_rejects_operations_over_configured_journal_limit(self):
         files = self._operation_heavy_files()
-        self.assertGreater(
-            len(self._bootstrap_apply_journal_bytes(files)),
-            beacon_sync_snapshot.MAX_APPLY_JOURNAL_BYTES,
-        )
-
         with patch.object(
             beacon_sync_snapshot,
-            "_collect_vault_files",
-            return_value=files,
-        ), patch.object(
-            beacon_sync_snapshot,
-            "_cleanup_published_storage",
-        ), patch.object(
-            beacon_sync_snapshot,
-            "bind_pending_receipt_generation",
-            return_value=0,
+            "MAX_APPLY_JOURNAL_BYTES",
+            4 * 1024 * 1024,
         ):
-            with self.assertRaisesRegex(
-                PublisherError,
-                "apply journal exceeds",
+            self.assertGreater(
+                len(self._bootstrap_apply_journal_bytes(files)),
+                beacon_sync_snapshot.MAX_APPLY_JOURNAL_BYTES,
+            )
+
+            with patch.object(
+                beacon_sync_snapshot,
+                "_collect_vault_files",
+                return_value=files,
+            ), patch.object(
+                beacon_sync_snapshot,
+                "_cleanup_published_storage",
+            ), patch.object(
+                beacon_sync_snapshot,
+                "bind_pending_receipt_generation",
+                return_value=0,
             ):
-                publish_generation(self.cfg, self.authority_sync, now=NOW)
+                with self.assertRaisesRegex(
+                    PublisherError,
+                    "apply journal exceeds",
+                ):
+                    publish_generation(self.cfg, self.authority_sync, now=NOW)
 
         self.assertFalse((self.published / "v1" / "current.json").exists())
+
+    def test_default_apply_journal_limit_supports_live_vault_scale(self):
+        digest = sha256_bytes(b"x")
+        files = [
+            {
+                "path": (
+                    "01-Projects/agent-memory-beacon/Memory/sessions/"
+                    f"2026-08-09-{index:05d}-memory-sync-regression.md"
+                ),
+                "bytes": 1,
+                "sha256": digest,
+                "content_class": "canonical-memory",
+            }
+            for index in range(17_000)
+        ]
+        snapshot = {
+            "generation": 1,
+            "generation_id": "generation-" + ("a" * 64),
+            "files": files,
+        }
+
+        self.assertLessEqual(
+            beacon_sync_snapshot._apply_journal_size_upper_bound(
+                None,
+                snapshot,
+            ),
+            beacon_sync_snapshot.MAX_APPLY_JOURNAL_BYTES,
+        )
 
     def test_materializer_bootstraps_verified_generation_and_sets_read_only(self):
         self._write("notes/a.md", "hello\n")
@@ -1221,12 +1254,8 @@ class BeaconSyncSnapshotTests(unittest.TestCase):
             [],
         )
 
-    def test_materializer_preflights_over_4mib_operations_before_staging(self):
+    def test_materializer_preflights_operations_over_configured_journal_limit(self):
         files = self._operation_heavy_files()
-        self.assertGreater(
-            len(self._bootstrap_apply_journal_bytes(files)),
-            beacon_sync_snapshot.MAX_APPLY_JOURNAL_BYTES,
-        )
         self._write_received_initial_generation(files)
         stage_calls = []
         backup_calls = []
@@ -1243,6 +1272,10 @@ class BeaconSyncSnapshotTests(unittest.TestCase):
 
         with patch.object(
             beacon_sync_snapshot,
+            "MAX_APPLY_JOURNAL_BYTES",
+            4 * 1024 * 1024,
+        ), patch.object(
+            beacon_sync_snapshot,
             "_stage_generation",
             side_effect=record_stage,
         ), patch.object(
@@ -1250,6 +1283,10 @@ class BeaconSyncSnapshotTests(unittest.TestCase):
             "_build_apply_operations",
             side_effect=record_backup_build,
         ):
+            self.assertGreater(
+                len(self._bootstrap_apply_journal_bytes(files)),
+                beacon_sync_snapshot.MAX_APPLY_JOURNAL_BYTES,
+            )
             with self.assertRaisesRegex(
                 MaterializeError,
                 "apply journal exceeds",

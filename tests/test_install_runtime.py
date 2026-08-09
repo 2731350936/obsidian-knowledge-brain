@@ -2259,11 +2259,16 @@ class RuntimeInstallerTests(unittest.TestCase):
                     payload["WorkingDirectory"],
                     str(plan.install_root / "scripts"),
                 )
-                self.assertTrue(
-                    all(
-                        str(plan.install_root) in value
-                        for value in payload["ProgramArguments"][:2]
-                    )
+                script_name = (
+                    "session_harvester.py" if kind == "harvest" else "runner.py"
+                )
+                self.assertEqual(
+                    payload["ProgramArguments"][:3],
+                    [
+                        str(plan.install_root / ".venv" / "bin" / "python"),
+                        "-B",
+                        str(plan.install_root / "scripts" / script_name),
+                    ],
                 )
             self.assertTrue(result.trust_review_required)
             self.assertTrue(Path(result.manifest_path).is_file())

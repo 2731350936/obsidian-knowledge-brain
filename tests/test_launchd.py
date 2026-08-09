@@ -303,6 +303,10 @@ class LaunchdInstallerTests(unittest.TestCase):
             plist = build_harvest_plist(cfg)
 
             self.assertEqual(plist["StartInterval"], 300)
+            self.assertEqual(
+                plist["ProgramArguments"][:2],
+                [cfg["python_path"], "-B"],
+            )
             self.assertIn("session_harvester.py", " ".join(plist["ProgramArguments"]))
             self.assertIn("--mode", plist["ProgramArguments"])
             self.assertIn("start", plist["ProgramArguments"])
@@ -328,7 +332,11 @@ class LaunchdInstallerTests(unittest.TestCase):
             )
             self.assertIn("runner.py", " ".join(plist["ProgramArguments"]))
             self.assertNotIn("--full", plist["ProgramArguments"])
-            self.assertEqual(len(plist["ProgramArguments"]), 2)
+            self.assertEqual(
+                plist["ProgramArguments"][:2],
+                [cfg["python_path"], "-B"],
+            )
+            self.assertEqual(len(plist["ProgramArguments"]), 3)
             self.assertEqual(plist["ProcessType"], "Background")
             self.assertEqual(
                 plist["EnvironmentVariables"]["PYTHONDONTWRITEBYTECODE"],
@@ -347,13 +355,39 @@ class LaunchdInstallerTests(unittest.TestCase):
             self.assertEqual(harvest["WorkingDirectory"], str(scripts))
             self.assertEqual(weekly["WorkingDirectory"], str(scripts))
             self.assertEqual(
-                harvest["ProgramArguments"][1],
+                harvest["ProgramArguments"][2],
                 str(scripts / "session_harvester.py"),
             )
             self.assertEqual(
-                weekly["ProgramArguments"][1],
+                weekly["ProgramArguments"][2],
                 str(scripts / "runner.py"),
             )
+
+    def test_program_validation_preserves_python_flags_through_script_entrypoint(self):
+        runner = RecordingRunner()
+        payload = {
+            "ProgramArguments": [
+                "/runtime/python",
+                "-B",
+                "/runtime/scripts/session_harvester.py",
+                "--mode",
+                "start",
+            ]
+        }
+
+        install_launchd.validate_program(payload, runner)
+
+        self.assertEqual(
+            runner.calls,
+            [
+                [
+                    "/runtime/python",
+                    "-B",
+                    "/runtime/scripts/session_harvester.py",
+                    "--help",
+                ]
+            ],
+        )
 
     def test_successful_transaction_removes_legacy_only_after_new_print(self):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as vault:
